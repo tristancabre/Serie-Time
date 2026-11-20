@@ -1,0 +1,198 @@
+---
+title: "Untitled"
+format: html
+editor: visual
+---
+
+# Exercice 1 
+
+On étudie la série temporelle nottem des températures mensuelles enregistrées à Nottingham Castle entre janvier 1920 et décembre 1939. Cette série est disponible sous R :
+
+1.- Regarder la structure de ces données, puis tracer la série à l’aide de la fonction plot.ts. Observe-t-on une tendance ? une saisonnalité ?
+
+```{r}
+notten.data <- nottem
+summary(notten.data)
+```
+
+```{r}
+plot.ts(notten.data)
+```
+
+2.- On tente de la désaisonnaliser par régression sur les fonctions trigonométriques, t → cos ( 2πj 12 t) pour j = 1, 2, . . . , 6 et t → sin ( 2πj 12 t) pour j = 1, . . . , 5. Pour cela, on crée une base trigonométrique à l’aide du code suivant :
+
+```{r}
+freq <- matrix(1:6, nrow=1)/12
+time <- matrix(1:length(notten.data), ncol = 1)
+B <- cbind(cos(2*pi*time%*%freq), sin(2*pi*time%*%freq))[,-12]
+B <- as.data.frame(B)
+colnames(B) <- c('cos1','cos2','cos3','cos4','cos5','cos6','sin1','sin2','sin3','sin4','sin5')
+#library(knitr)
+#knitr::kable(head(B)) #Si vous voulez regarder les premières 6 lignes du tableau B
+```
+
+3.- Effectuer la régression sur la base créée en utilisant la fonction lm puis faire un résumé (summary) des résultats obtenus.
+
+```{r}
+# Régression linéaire sur la base trigonométrique
+modele <- lm(notten.data ~ ., data = B)
+
+# Résumé des résultats
+summary(modele)
+```
+
+4.- Recommencer en ne gardant que les éléments significatifs de la base.
+
+```{r}
+# Récupérer les p-values des coefficients
+p_values <- summary(modele)$coefficients[, 4]
+
+# Sélectionner les variables significatives
+variables_significatives <- names(p_values)[p_values < 0.05]
+
+# Retirer l'intercept
+variables_significatives <- setdiff(
+  variables_significatives,
+  "(Intercept)"
+)
+
+# Construire la nouvelle base
+B_significatif <- B[, variables_significatives, drop = FALSE]
+
+# Effectuer la nouvelle régression
+modele2 <- lm(notten.data ~ ., data = B_significatif)
+
+# Résumé des résultats
+summary(modele2)
+```
+
+5.- Créer une série temporelle contenant la partie saisonnière obtenue sur cette base puis une contenant les résidus de la régression. On fera appel aux commandes \$fitted et \$residuals.
+
+```{r}
+# Récupérer les valeurs ajustées du modèle
+saisonnalite <- modele2$fitted
+
+# Récupérer les résidus
+residus <- modele2$residuals
+
+# Transformer les deux vecteurs en séries temporelles
+saisonnalite.ts <- ts(
+  saisonnalite,
+  start = c(1920, 1),
+  frequency = 12
+)
+
+residus.ts <- ts(
+  residus,
+  start = c(1920, 1),
+  frequency = 12
+)
+```
+
+6.- Tracer les trois séries dans une même fenêtre.
+
+```{r}
+# Tracer les trois séries dans une même fenêtre
+ts.plot(
+  notten.data,
+  saisonnalite.ts,
+  residus.ts,
+  col = c("black", "blue", "red"),
+  lty = c(1, 1, 1),
+  lwd = 1.5,
+  main = "Décomposition de la série des températures",
+  xlab = "Année",
+  ylab = "Température"
+)
+
+# Ajouter une légende
+legend(
+  "right",
+  legend = c("Série initiale", "Saisonnalité", "Résidus"),
+  col = c("black", "blue", "red"),
+  lty = 1,
+  lwd = 1.5
+)
+```
+
+7.- Filtrer la série de départ pour éliminer la saisonnalité en utilisant le filtre de différenciation saisonnière via la fonction diff. Superposer la série ainsi obtenue avec les résidus précédents. Commenter
+
+```{r}
+# Différenciation saisonnière d'ordre 12
+serie_diff <- diff(notten.data, lag = 12)
+
+# Tracer la série différenciée et les résidus précédents
+ts.plot(
+  serie_diff,
+  residus.ts,
+  col = c("blue", "red"),
+  lwd = 1.5,
+  main = "Comparaison différenciation saisonnière et résidus",
+  xlab = "Année",
+  ylab = "Température"
+)
+
+# Ajouter une légende
+legend(
+  "topright",
+  legend = c("Différenciation saisonnière", "Résidus"),
+  col = c("blue", "red"),
+  lty = 1,
+  lwd = 1.5
+)
+```
+
+8.- Même question en utilisant cette fois la moyenne mobile arithmétique d’ordre 13 modifiée M ∗ 6 (B). On utilisera la fonction filter qui prend en argument la série à filter et un vecteur contenant les coefficients θi de la moyenne mobile à appliquer.
+
+```{r}
+# Définition des coefficients de la moyenne mobile M6*
+coeff <- rep(1/12, 13)
+
+# Application du filtre
+serie_filtre <- filter(
+  notten.data,
+  filter = coeff,
+  sides = 2
+)
+
+# Conversion en série temporelle
+serie_filtre <- ts(
+  serie_filtre,
+  start = c(1920, 1),
+  frequency = 12
+)
+
+# Calcul de la série désaisonnalisée
+serie_desaisonnalisee <- notten.data - serie_filtre
+
+# Comparaison avec les résidus de la question 5
+ts.plot(
+  serie_desaisonnalisee,
+  residus.ts,
+  col = c("blue", "red"),
+  lwd = 1.5,
+  main = "Comparaison des méthodes de désaisonnalisation",
+  xlab = "Année",
+  ylab = "Température"
+)
+
+legend(
+  "topright",
+  legend = c("Moyenne mobile M6*", "Régression trigonométrique"),
+  col = c("blue", "red"),
+  lty = 1,
+  lwd = 1.5
+)
+```
+
+9.- Pour terminer, utiliser la fonction decompose. Que fait-elle? Faire un graphe de sa sortie. Commenter.
+
+```{r}
+# Décomposition additive de la série
+decomposition <- decompose(notten.data, type = "additive")
+
+# Affichage des résultats
+plot(decomposition)
+```
+
+# Exercice 2
