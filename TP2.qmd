@@ -35,6 +35,8 @@ Un modèle ARIMA(p,d,q) combine :
 
 2.  Plot the time series. Is it stationary? If necessary, use the diff function to difference it. Identify plausible models using the ACF and PACF. Fit each candidate model using the arima function. Use Box.test to check whether the residuals (\$residuals) behave as white noise, and plot their ACF and PACF. Compare the candidate models using their AIC (\$aic) to select a preferred model. Also examine the log-likelihood (\$loglik).
 
+### Etape 1 : Importation des données
+
 ```{r}
 # Importation des données
 s1 <- scan("serie1.dat")
@@ -44,6 +46,8 @@ s2 <- scan("serie2.dat")
 s1 <- ts(s1, frequency = 1)
 s2 <- ts(s2, frequency = 1)
 ```
+
+### Étape 2 : Représenter les séries
 
 On représente les deux séries :
 
@@ -68,6 +72,24 @@ Une série stationnaire possède notamment :
 - Une structure de dépendance temporelle qui ne dépend que de l'écart entre deux dates.
 
 Si la série présente une tendance ou une évolution de sa moyenne, elle n'est probablement pas stationnaire.
+
+Pour déterminer visuellement si une série temporelle est **stationnaire**, il faut principalement observer si sa moyenne et sa variance restent relativement constantes au cours du temps.
+
+Il faut regarder trois éléments :
+
+La moyenne : Une série stationnaire doit osciller autour d'une moyenne constante.
+
+- **Stationnaire** : la série oscille autour d'un niveau relativement stable.
+
+- **Non stationnaire** : la série présente une tendance à la hausse ou à la baisse
+
+  La variance : L'amplitude des fluctuations doit rester relativement constante.
+
+- **Stationnaire** : les variations restent globalement de même amplitude.
+
+- **Non stationnaire** : les fluctuations deviennent progressivement plus importantes ou moins importantes.
+
+  C. La saisonnalité : Une saisonnalité peut également rendre une série non stationnaire au sens usuel si elle n'est pas prise en compte.
 
 ### Étape 3 : Stationnariser les séries si nécessaire
 
@@ -95,3 +117,170 @@ par(mfrow = c(1, 1))
 **Attention :** il ne faut différencier une série que si cela est nécessaire. Si la série initiale est stationnaire, on conserve d=0. Si une différenciation suffit, on prend d=1.
 
 Pour la suite, il faudra donc déterminer visuellement si d=0, d=1 ou éventuellement d=2.
+
+### Étape 4 : Étudier l'ACF et la PACF
+
+On utilise les fonctions `acf()` et `pacf()` pour identifier les modèles ARMA plausibles
+
+```{r}
+# ACF et PACF de la série 1
+par(mfrow = c(1, 2))
+
+acf(s1_diff, main = "ACF - Série 1")
+pacf(s1_diff, main = "PACF - Série 1")
+
+par(mfrow = c(1, 1))
+
+
+# ACF et PACF de la série 2
+par(mfrow = c(1, 2))
+
+acf(s2_diff, main = "ACF - Série 2")
+pacf(s2_diff, main = "PACF - Série 2")
+
+par(mfrow = c(1, 1))
+```
+
+**Comment interpréter les graphiques ?**
+
+Quelques règles classiques permettent de proposer des modèles :
+
+| ACF                      | 	    | PACF                     | 	    | Modèle plausible |
+|------------------------|----|------------------------|----|------------------|
+|                          |     |                          |     |                  |
+| Décroissance progressive | 	    | Coupure après p retards  | 	    | AR(p)            |
+|                          |     |                          |     |                  |
+| Coupure après q retards  | 	    | Décroissance progressive | 	    | MA(q)            |
+|                          |     |                          |     |                  |
+| Décroissance progressive | 	    | Décroissance progressive | 	    | ARMA(p,q)        |
+
+### Étape 5 : Estimer les modèles candidats
+
+On utilise la fonction `arima()` pour estimer les paramètres des modèles envisagés.
+
+Pour estimer les paramètres $p$, $d$ et $q$ d'un modèle $ARIMA(p,d,q)$, on utilise principalement les graphiques de la série temporelle, de son ACF et de son PACF.
+
+L'idée est de procéder dans cet ordre : **déterminer** $d$**, puis** $p$ **et** $q$.
+
+### Estimer d : le nombre de différenciations
+
+Le paramètre d correspond au nombre de différenciations nécessaires pour rendre la série stationnaire.
+
+On regarde d'abord le graphique de la série :
+
+- Si la série semble stationnaire (moyenne et variance constantes), on prend généralement d=0.
+
+- Si elle présente une tendance, on effectue une première différenciation : d=1.
+
+- Si la série reste non stationnaire après cette différenciation, on peut envisager d=2.
+
+### Estimer p et q: utiliser PACF et ACF
+
+Une fois la série stationnaire, on examine ses fonctions d'autocorrélation.
+
+- **ACF** (*Autocorrelation Function*) : mesure la corrélation entre $X_t$ et ses valeurs passées.
+
+- **PACF** (*Partial Autocorrelation Function*) : mesure la corrélation entre $X_t$ et $X_{t-k}$, en neutralisant l'effet des retards intermédiaires.
+
+Les comportements théoriques sont les suivants :
+
+| Modèle    | 	    | ACF                       | 	    | PACF                      |
+|-----------|-----|---------------------------|-----|---------------------------|
+|           |     |                           |     |                           |
+| AR(p)     | 	    | Décroissance progressive  | 	    | Coupure après le retard p |
+|           |     |                           |     |                           |
+| MA(q)     | 	    | Coupure après le retard q | 	    | Décroissance progressive  |
+|           |     |                           |     |                           |
+| ARMA(p,q) | 	    | Décroissance progressive  | 	    | Décroissance progressive  |
+
+```{r}
+# Estimation des modèles candidats
+modele1 <- arima(s1, order = c(7, 1, 2))
+
+modele2 <- arima(s1, order = c(0, 1, 2))
+
+# Résumés des modèles
+modele1
+modele2
+```
+
+### Étape 6 : Vérifier les résidus
+
+Une fois les modèles estimés, on vérifie si leurs résidus se comportent comme un bruit blanc.
+
+On utilise le test de Ljung-Box avec `Box.test()`.
+
+Hypothèses du test :
+
+$H_0$ : Les résidus sont indépendants
+
+$H_1$ : Les résidus présentent une autocorrélation
+
+```{r}
+# Récupération des résidus
+residus1 <- residuals(modele1)
+
+# Test de Ljung-Box
+Box.test(
+  residus1,
+  lag = 20,
+  type = "Ljung-Box",
+  fitdf = 10
+)
+```
+
+L'argument `fitdf` correspond au nombre de paramètres AR et MA estimés, soit ici p+q=1.
+
+**Interprétation :**
+
+- Si la p-value est supérieure à 5 %, on ne rejette pas $H_0$ : les résidus sont compatibles avec un bruit blanc.
+
+- Si la p-value est inférieure à 5 %, on rejette $H_0$ : il reste de l'autocorrélation dans les résidus
+
+On peut également représenter leurs ACF et PACF :
+
+```{r}
+par(mfrow = c(1, 2))
+
+acf(residus1, main = "ACF des résidus")
+pacf(residus1, main = "PACF des résidus")
+
+par(mfrow = c(1, 1))
+```
+
+### Étape 7 : Comparer les modèles avec AIC et log-vraisemblance
+
+On compare les modèles à l'aide de deux indicateurs :
+
+- **AIC** : on privilégie le modèle ayant l'AIC le plus faible.
+
+- **Log-vraisemblance** : on privilégie, à complexité comparable, le modèle ayant la log-vraisemblance la plus élevée.
+
+```{r}
+# Comparaison des modèles
+AIC(modele1, modele2)
+```
+
+```{r}
+# Log-vraisemblances
+modele1$loglik
+modele2$loglik
+```
+
+3.  Use the auto.arima function from the forecast package for comparison
+
+```{r}
+library(forecast)
+```
+
+```{r}
+# Recherche automatique pour la série 1
+modele_auto1 <- auto.arima(s1)
+
+# Recherche automatique pour la série 2
+modele_auto2 <- auto.arima(s2)
+
+# Affichage des résultats
+summary(modele_auto1)
+summary(modele_auto2)
+```
