@@ -1,0 +1,97 @@
+---
+title: "TP2"
+format: html
+editor: visual
+---
+
+# Exercise 1 
+
+The aim of this exercise is to use the Box-Jenkins method to model the two time series, serie1.dat and serie2.dat, available on Moodle. Import the data as follows:
+
+```{r}
+s1 <- scan("serie1.dat")
+s1 <- ts(s1,frequency=1)
+```
+
+1.  Briefly review the Box-Jenkins method.
+
+La méthode de Box-Jenkins repose sur quatre grandes étapes :
+
+1.  **Identification** : étudier la série temporelle à l'aide de graphiques, de l'ACF et de la PACF afin d'identifier un modèle ARIMA(p,d,q) plausible.
+
+2.  **Estimation** : estimer les paramètres du modèle à l'aide de la fonction `arima()`.
+
+3.  **Validation** : vérifier que les résidus se comportent comme un bruit blanc, notamment à l'aide du test de Ljung-Box.
+
+4.  **Prévision** : utiliser le modèle retenu pour effectuer des prévisions.
+
+Un modèle ARIMA(p,d,q) combine :
+
+- $p$ : l'ordre de la partie autorégressive (AR).
+
+- $d$ : le nombre de différenciations nécessaires pour stationnariser la série.
+
+- $q$ : l'ordre de la partie moyenne mobile (MA).
+
+2.  Plot the time series. Is it stationary? If necessary, use the diff function to difference it. Identify plausible models using the ACF and PACF. Fit each candidate model using the arima function. Use Box.test to check whether the residuals (\$residuals) behave as white noise, and plot their ACF and PACF. Compare the candidate models using their AIC (\$aic) to select a preferred model. Also examine the log-likelihood (\$loglik).
+
+```{r}
+# Importation des données
+s1 <- scan("serie1.dat")
+s2 <- scan("serie2.dat")
+
+# Transformation en séries temporelles
+s1 <- ts(s1, frequency = 1)
+s2 <- ts(s2, frequency = 1)
+```
+
+On représente les deux séries :
+
+```{r}
+# Représentation graphique
+par(mfrow = c(1, 2))
+
+plot.ts(s1, main = "Série 1", ylab = "Valeurs")
+plot.ts(s2, main = "Série 2", ylab = "Valeurs")
+
+par(mfrow = c(1, 1))
+```
+
+On cherche à déterminer si les séries sont stationnaires.
+
+Une série stationnaire possède notamment :
+
+- Une moyenne constante au cours du temps.
+
+- Une variance constante.
+
+- Une structure de dépendance temporelle qui ne dépend que de l'écart entre deux dates.
+
+Si la série présente une tendance ou une évolution de sa moyenne, elle n'est probablement pas stationnaire.
+
+### Étape 3 : Stationnariser les séries si nécessaire
+
+Si une série n'est pas stationnaire, on applique une différenciation à l'aide de `diff()`.
+
+```{r}
+# Différenciation de la série 1
+s1_diff <- diff(s1)
+
+# Différenciation de la série 2
+s2_diff <- diff(s2)
+```
+
+On représente ensuite les séries différenciées :
+
+```{r}
+par(mfrow = c(1, 2))
+
+plot.ts(s1_diff, main = "Série 1 différenciée")
+plot.ts(s2_diff, main = "Série 2 différenciée")
+
+par(mfrow = c(1, 1))
+```
+
+**Attention :** il ne faut différencier une série que si cela est nécessaire. Si la série initiale est stationnaire, on conserve d=0. Si une différenciation suffit, on prend d=1.
+
+Pour la suite, il faudra donc déterminer visuellement si d=0, d=1 ou éventuellement d=2.

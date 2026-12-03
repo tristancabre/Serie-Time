@@ -4,7 +4,7 @@ format: html
 editor: visual
 ---
 
-# Exercice 1 
+# Exercice 1
 
 On étudie la série temporelle nottem des températures mensuelles enregistrées à Nottingham Castle entre janvier 1920 et décembre 1939. Cette série est disponible sous R :
 
