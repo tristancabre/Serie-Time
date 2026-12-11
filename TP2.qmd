@@ -4,7 +4,7 @@ format: html
 editor: visual
 ---
 
-# Exercise 1 
+# Exercise 1
 
 The aim of this exercise is to use the Box-Jenkins method to model the two time series, serie1.dat and serie2.dat, available on Moodle. Import the data as follows:
 
@@ -145,14 +145,14 @@ par(mfrow = c(1, 1))
 
 Quelques règles classiques permettent de proposer des modèles :
 
-| ACF                      | 	    | PACF                     | 	    | Modèle plausible |
-|------------------------|----|------------------------|----|------------------|
+| ACF                      |     | PACF                     |     | Modèle plausible |
+|------------------|-------------|------------------|-------------|-------------|
 |                          |     |                          |     |                  |
-| Décroissance progressive | 	    | Coupure après p retards  | 	    | AR(p)            |
+| Décroissance progressive |     | Coupure après p retards  |     | AR(p)            |
 |                          |     |                          |     |                  |
-| Coupure après q retards  | 	    | Décroissance progressive | 	    | MA(q)            |
+| Coupure après q retards  |     | Décroissance progressive |     | MA(q)            |
 |                          |     |                          |     |                  |
-| Décroissance progressive | 	    | Décroissance progressive | 	    | ARMA(p,q)        |
+| Décroissance progressive |     | Décroissance progressive |     | ARMA(p,q)        |
 
 ### Étape 5 : Estimer les modèles candidats
 
@@ -184,14 +184,14 @@ Une fois la série stationnaire, on examine ses fonctions d'autocorrélation.
 
 Les comportements théoriques sont les suivants :
 
-| Modèle    | 	    | ACF                       | 	    | PACF                      |
+| Modèle    |     | ACF                       |     | PACF                      |
 |-----------|-----|---------------------------|-----|---------------------------|
 |           |     |                           |     |                           |
-| AR(p)     | 	    | Décroissance progressive  | 	    | Coupure après le retard p |
+| AR(p)     |     | Décroissance progressive  |     | Coupure après le retard p |
 |           |     |                           |     |                           |
-| MA(q)     | 	    | Coupure après le retard q | 	    | Décroissance progressive  |
+| MA(q)     |     | Coupure après le retard q |     | Décroissance progressive  |
 |           |     |                           |     |                           |
-| ARMA(p,q) | 	    | Décroissance progressive  | 	    | Décroissance progressive  |
+| ARMA(p,q) |     | Décroissance progressive  |     | Décroissance progressive  |
 
 ```{r}
 # Estimation des modèles candidats
@@ -283,4 +283,239 @@ modele_auto2 <- auto.arima(s2)
 # Affichage des résultats
 summary(modele_auto1)
 summary(modele_auto2)
+```
+
+# Exercice 2
+
+On s’intéresse aux précipitations mensuelles à San Fransisco entre 1932 et 1966, contenues dans le fichier san_fran.txt.
+
+```{r}
+dataset <- scan("san_fran.txt")
+precipitations <- ts(dataset, start=c(1932,1),end=c(1966,12),frequency=12)
+plot(precipitations)
+```
+
+### Use the Box–Jenkins method to propose a SARIMA-type model for this series. 
+
+Note Reminder of the Box–Jenkins method for performing a SARIMA modeling:
+
+• Identify the seasonality s using the autocorrelogram. You may also use the spectrogram/periodogram (not covered in this course).
+
+• Make the series stationary, starting with D and then d.
+
+• Determine plausible orders p and q using the partial autocorrelogram and the autocorrelogram.
+
+• Determine the orders P and Qby examining the multiples of s in these autocorrelograms.
+
+• Estimate the parameters; if several candidate models exist, choose be- tween them using AIC or BIC.
+
+• Validate the model through a residual diagnostic (test, graphical repre- sentation, autocorrelogram).
+
+• Confirm your choice by simulating forecasts (test sample). We begin by determining the seasonality s (even though it is obvious given the type of data):
+
+```{r}
+par(mfrow=c(1,2))
+pacf(precipitations)
+acf(precipitations)
+```
+
+Here, the peaks are at 1 (period). We could visualize them more simply as follows:
+
+```{r}
+par(mfrow=c(1,2))
+pacf(dataset)
+acf(dataset)
+```
+
+We can clearly see the peaks at multiples of 12. This indicates a monthly seasonality. We apply the filter $𝐼 − 𝐵^(12)$ to the series to make it stationary:
+
+```{r}
+precipitations.diff_s <- diff(precipitations, lag=12)
+plot(precipitations.diff_s)
+```
+
+We test the stationarity of the differenced series:
+
+```{r}
+library(tseries)
+adf.test(precipitations.diff_s)
+```
+
+We then reject the null hypothesis (that the series is not stationary) at a significance level below 1%. Our series is now stationary. We now look at the ACF and PACF of the differenced series:
+
+```{r}
+par(mfrow=c(1,2))
+pacf(precipitations.diff_s, lag.max = 100)
+acf(precipitations.diff_s, lag.max = 100)
+```
+
+We only observe isolated peaks at multiples of 12. We use this information to estimate the parameters P and Q. Let 𝑃𝑚𝑎𝑥 = 3 and 𝑄𝑚𝑎𝑥 = 1
+
+On choisit Pmax (resp Qmax) comme le maximum h tel que le PACF(h) \> 0 (resp ACF(h) \> 0)
+
+```{r}
+library(tidyr)
+library(ggplot2)
+P.max=3
+Q.max=1
+Results.aic.s <- matrix(NA, ncol = P.max+1, nrow = Q.max+1)
+Results.loglik.s <- matrix(NA, ncol = P.max+1, nrow = Q.max+1)
+Results.pvalue.res.s <- matrix(NA, ncol = P.max+1, nrow = Q.max+1)
+for(P in 0:P.max){
+  for (Q in 0:Q.max){
+    sarima <- arima(precipitations.diff_s, order=c(0,0,0), seasonal=c(P,0,Q))
+    Results.aic.s[(Q+1),(P+1)] <- sarima$aic
+    Results.loglik.s[(Q+1),(P+1)] <- - sarima$loglik
+    Results.pvalue.res.s[(Q+1),(P+1)] <- Box.test(sarima$residuals)$p.value
+  }
+}
+Results.aic.df <- data.frame(Results.aic.s)
+colnames(Results.aic.df) <- as.character(0:P.max)
+Results.aic.g <- gather(Results.aic.df, key = "P", value = "aic")
+#
+Results.loglik.df <- data.frame(Results.loglik.s)
+colnames(Results.loglik.df) <- as.character(0:P.max)
+Results.loglik.g <- gather(Results.loglik.df, key = "P", value = "loglik")
+#
+Results.pvalue.res.df <- data.frame(Results.pvalue.res.s)
+colnames(Results.pvalue.res.df) <- as.character(0:P.max)
+Results.pvalue.res.g <- gather(Results.pvalue.res.df, key = "P",
+                               value = "p.value")
+#
+Results <- cbind(0:Q.max, Results.aic.g, Results.loglik.g$loglik,
+                 Results.pvalue.res.g$p.value)
+colnames(Results) <- c("Q", "P", "aic", "loglik", "p.value")
+Results$Q <- as.factor(Results$Q)
+ggplot(Results, aes(x=P, y=aic, group=Q)) +
+  geom_line(aes(color=Q))+
+  geom_point(aes(color=Q))
+```
+
+The graph shows that we should choose P=2 and Q=1.
+
+```{r}
+sarima_final <- arima(precipitations.diff_s, order=c(0,0,0), seasonal=c(2,0,1))
+sarima_final
+```
+
+```{r}
+res <- sarima_final$residuals
+Box.test(res)
+```
+
+```{r}
+par(mfrow=c(1,2))
+pacf(res)
+acf(res)
+```
+
+```{r}
+library(forecast)
+checkresiduals(sarima_final)
+```
+
+```{r}
+set.seed(1234)
+sample.norm <- rnorm(length(res), mean(res), sd(res))
+par(mfrow=c(1,2))
+qqplot(sample.norm, res, xlab = "Sample from theoretical model", ylab="res")
+abline(a=0, b=1, col="red")
+hist(res, probability = TRUE)
+lines(density(res))
+x = seq(min(res),max(res), by=0.1)
+lines(x, dnorm(x, mean(res), sd(res)), col="red")
+```
+
+```{r}
+shapiro.test(res)
+```
+
+```{r}
+library(forecast)
+plot(forecast(sarima_final)) # uses by default h=10 (the max forecasting horizon)
+```
+
+### Create a training series containing 32 years (91% of the data), and then a test series with the remaining data.
+
+```{r}
+precipitations_train <- ts(dataset,start=c(1932,1),end=c(1963,12),frequency=12)
+precipitations_test <- ts(dataset[385:420],start=c(1964,1),end=c(1966,12),frequency=12)
+# plotting train and test data in the same graph
+plot(precipitations_train, xlim=c(1932,1969))
+abline(v=1964, col="red")
+lines(precipitations_test,col="blue")
+```
+
+### Use the selected model to make predictions on the test data.
+
+Selected model: SARIMA(0, 0, 0) × (2, 1, 1)12
+
+```{r}
+mod1 <- arima(precipitations_train, order=c(0,0,0), seasonal=c(2,1,1))
+# We can compute the predictions for the next 3 years (36 values) as follows:
+  pred1 <- predict(mod1,n.ahead=36)
+plot(precipitations_test, col="blue")
+lines(pred1$pred, col="red")
+legend(1964, 60, legend=c("test", "pred1"),
+       col=c("blue", "red"), lty=1, cex=0.8)
+```
+
+### he same task with Holt-Winters exponential smoothing, and then using the auto.arima function from the forecast package.
+
+```{r}
+mod2 <- HoltWinters(precipitations_train)
+summary(mod2)
+```
+
+```{r}
+pred2 <- predict(mod2, n.ahead=36)
+plot(precipitations_test, col="blue")
+lines(pred2, col="red")
+legend(1964, 60, legend=c("test", "pred2"),
+       col=c("blue", "red"), lty=1, cex=0.8)
+```
+
+Using auto-arima :
+
+```{r}
+mod3 <- auto.arima(precipitations_train)
+summary(mod3)
+```
+
+```{r}
+pred3 <- forecast(mod3, h=36)
+plot(precipitations_test, col="blue")
+lines(pred3$mean, col="red")
+legend(1964, 60, legend=c("test", "pred3"),
+       col=c("blue", "red"), lty=1, cex=0.8)
+```
+
+### Compare the three methods graphically, and then using the mean squared error.
+
+```{r}
+plot(precipitations_test, col="blue", xlim=c(1964,1967))
+lines(pred1$pred, col="red")
+lines(pred2, col= "green")
+lines(pred3$mean, col="purple")
+legend(1964, 70, legend=c("test", "pred1", "pred2", "pred3"),
+       col=c("blue", "red", "green", "purple"), lty=1, cex=0.8)
+```
+
+We now compare the (root) mean squared errors:
+
+```{r}
+e1 = (sqrt(mean((pred1$pred - precipitations_test)^2)))
+e2 = (sqrt(mean((pred2 - precipitations_test)^2)))
+e3 = (sqrt(mean((pred3$mean - precipitations_test)^2)))
+print(c(e1,e2,e3))
+```
+
+The first model seems to be the best (based on the RMSE).
+
+### Make actual forecasts using the best model.
+
+```{r}
+# Future forecasts based on the selected model
+selected_model = arima(precipitations, order = c(0, 0, 0), seasonal = c(2, 1, 1))
+plot(forecast(selected_model))
 ```
