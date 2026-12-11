@@ -519,3 +519,189 @@ The first model seems to be the best (based on the RMSE).
 selected_model = arima(precipitations, order = c(0, 0, 0), seasonal = c(2, 1, 1))
 plot(forecast(selected_model))
 ```
+
+# Exercice 3 
+
+On considère les deux séries disponibles sous Moodle, cac40.csv et sp500.csv, qui représentent les prix à la clôture de deux grands indices boursiers, le CAC40 français et le SP500 américain. Les données disponibles vont du 29/11/2021 au 27/11/2024.
+
+On s’intéresse aux rendements financiers 𝑅𝑡 = ln(𝑃𝑡) − ln(𝑃𝑡−1), où 𝑃𝑡 désigne le prix à la date 𝑡. Soit 𝑇 la taille des deux séries. Si 2 ≤ 𝑡 ≤ 𝑇, on pourra noter que lorsque l’écart 𝑃𝑡 − 𝑃𝑡−1 est faible devant 𝑃𝑡−1, alors 𝑅𝑡 est approximativement égal à (𝑃𝑡 − 𝑃𝑡−1)/𝑃𝑡−1, ce qui correspond à l’accroissement relatif du prix, quantité parfois utilisée pour définir la notion de rendement.
+
+1.  Tracer les graphiques des prix ainsi que des rendements pour les deux séries.
+
+```{r}
+sp500 <- read.csv2("sp500.csv")
+cac40 <- read.csv2("cac40.csv")
+```
+
+```{r}
+str(cac40); str(sp500)                 # à vérifier : 2 colonnes, prix numériques
+P_cac <- cac40[[2]]
+P_sp  <- sp500[[2]]
+```
+
+```{r}
+# Supprimer d'éventuelles valeurs manquantes (jours sans cotation)
+P_cac <- P_cac[!is.na(P_cac)]
+P_sp  <- P_sp[!is.na(P_sp)]
+```
+
+```{r}
+rendement <- function(P) diff(log(P))      # longueur T - 1
+R_cac <- rendement(P_cac)
+R_sp  <- rendement(P_sp)
+
+par(mfrow = c(2, 2))
+plot(P_cac, type = "l", main = "CAC 40 : prix",       xlab = "t", ylab = "")
+plot(R_cac, type = "l", main = "CAC 40 : rendements", xlab = "t", ylab = "")
+plot(P_sp,  type = "l", main = "S&P 500 : prix",       xlab = "t", ylab = "")
+plot(R_sp,  type = "l", main = "S&P 500 : rendements", xlab = "t", ylab = "")
+par(mfrow = c(1, 1))
+```
+
+Les prix ont une tendance (non stationnaires). Les rendements oscillent autour de 0 : plus stationnaires, mais avec des périodes agitées et calmes qui se regroupent (volatilité par grappes).
+
+2.  Tracer les ACF et PACF des rendements pour les deux séries. Quel type de processus vu en cours est compatible avec ces graphiques ?
+
+```{r}
+acf_pacf <- function(x, titre) {
+  op <- par(mfrow = c(1, 2)); on.exit(par(op))
+  acf(x,  main = paste("ACF",  titre))
+  pacf(x, main = paste("PACF", titre))
+}
+```
+
+```{r}
+acf_pacf(R_cac, "rendements CAC 40")
+```
+
+```{r}
+acf_pacf(R_sp,  "rendements S&P 500")
+```
+
+```{r}
+# Test de Ljung-Box : H0 = pas d'autocorrélation (bruit blanc)
+Box.test(R_cac, lag = 20, type = "Ljung-Box")
+Box.test(R_sp,  lag = 20, type = "Ljung-Box")
+```
+
+Lecture: (presque) aucun retard significatif =\> compatible avec un bruit blanc (faible)
+
+3.  Refaire la même chose que pour la question 2 mais pour 𝑋𝑡 = \|𝑅𝑡\|. Que peut-on dire pour la nature de la série (𝑅𝑡)𝑡 ?
+
+```{r}
+X_cac <- abs(R_cac)
+X_sp  <- abs(R_sp)
+acf_pacf(X_cac, "|R| CAC 40")
+```
+
+```{r}
+acf_pacf(X_sp,  "|R| S&P 500")
+```
+
+```{r}
+Box.test(X_cac, lag = 20, type = "Ljung-Box")
+Box.test(X_sp,  lag = 20, type = "Ljung-Box")
+```
+
+Lecture : autocorrélations significatives et persistantes pour \|R\|, alors qu'elles sont nulles pour R. Donc R est non corrélé mais PAS indépendant : bruit blanc faible, pas fort (effets de volatilité, type ARCH/GARCH).
+
+4\. On veut prévoir l’amplitude de ces rendements financiers, c’est-à-dire la série (𝑋𝑡)𝑡. Utiliser la méthode de Yule-Walker pour estimer la projection orthogonale de 𝑋𝑡 sur ses valeurs passées (on pourra utiliser la fonction ar avec l’option "yule-walker"). Écrire un programme qui consiste pour tout 𝑗 = 0, 2, … , 99 à ajuster un AR sur $𝑅1, … , 𝑅𝑇𝑗$ , où 𝑇𝑗 = 𝑇 − 100 + 𝑗, et à prévoir $𝑋_𝑇𝑗+1$
+
+```{r}
+J <- 0:99
+
+# Prévision à 1 pas : ar() choisit l'ordre par AIC (par défaut) et estime
+# les coefficients de la projection par Yule-Walker.
+prev_ar <- function(z) {
+  fit <- ar(z, method = "yule-walker")       # ordre choisi par AIC
+  as.numeric(predict(fit, n.ahead = 1)$pred)
+}
+```
+
+```{r}
+# Prévision à 1 pas par un ARMA(p,q) (attention : peut ne pas converger)
+prev_arma <- function(p, q) {
+  function(z) {
+    tryCatch(
+      as.numeric(predict(arima(z, order = c(p, 0, q)), n.ahead = 1)$pred),
+      error = function(e) NA_real_)
+  }
+}
+```
+
+```{r}
+# Référence : la moyenne empirique du passé (modèle sans mémoire)
+prev_moy <- function(z) mean(z)
+```
+
+```{r}
+# Applique une méthode sur les 100 fenêtres glissantes
+# (la fenêtre d'estimation grandit à chaque j : elle commence en X_1)
+previsions <- function(x, methode) {
+  n <- length(x)
+  sapply(J, function(j) methode(x[1:(n - 100 + j)]))
+}
+```
+
+```{r}
+# Valeurs réelles X_{n_j + 1}, j = 0..99, c'est-à-dire X_{n-99}, ..., X_n
+reel <- function(x) x[(length(x) - 99):length(x)]
+```
+
+5.  Expliquer pourquoi un ARMA(𝑝, 𝑞) pourrait être plus adapté pour faire de la prévision. Faire la même chose qu’à la question 4 en utilisant des processus ARMA avec des ordres 0 \< 𝑝, 𝑞 ≤ 2.
+
+    Pourquoi un ARMA ? L'ACF de \|R\| décroît lentement. Un AR pur doit utiliser beaucoup de retards pour la reproduire, alors qu'un ARMA(1,1) donne une décroissance géométrique avec seulement 3 paramètres (modèle parcimonieux). ordres \<- expand.grid(p = 1:2, q = 1:2)
+
+```{r}
+ordres <- expand.grid(p = 1:2, q = 1:2)
+```
+
+6.  Comparer les performances prédictives des différents modèles à l’aide du RMSE ou du MAE (“mean absolute error”).
+
+```{r}
+rmse <- function(e) sqrt(mean(e^2, na.rm = TRUE))
+mae  <- function(e) mean(abs(e), na.rm = TRUE)
+```
+
+```{r}
+analyse <- function(x, nom) {
+  y <- reel(x)
+  prev <- list(moyenne = previsions(x, prev_moy),
+               AR_YW   = previsions(x, prev_ar))
+  for (i in seq_len(nrow(ordres))) {
+    p <- ordres$p[i]; q <- ordres$q[i]
+    prev[[sprintf("ARMA(%d,%d)", p, q)]] <- previsions(x, prev_arma(p, q))
+  }
+  tab <- data.frame(
+    modele = names(prev),
+    RMSE   = sapply(prev, function(f) rmse(y - f)),
+    MAE    = sapply(prev, function(f) mae(y - f)),
+    n_NA   = sapply(prev, function(f) sum(is.na(f))),   # échecs de convergence
+    row.names = NULL)
+  cat("\n=====", nom, "=====\n")
+  print(tab[order(tab$RMSE), ], digits = 5)
+  
+  # Graphique : valeurs réelles contre prévisions de deux modèles
+  plot(y, type = "l", main = paste(nom, ": X_t réel et prévisions"),
+       xlab = "j", ylab = "|R|")
+  lines(prev$AR_YW, col = "blue")
+  lines(prev[["ARMA(1,1)"]], col = "orange")
+  legend("topright", c("réel", "AR (Yule-Walker)", "ARMA(1,1)"),
+         col = c("black", "blue", "orange"), lty = 1, bty = "n")
+  invisible(list(tab = tab, prev = prev, reel = y))
+}
+```
+
+```{r}
+res_cac <- analyse(X_cac, "CAC 40")
+```
+
+```{r}
+res_sp  <- analyse(X_sp,  "S&P 500")
+```
+
+```{r}
+# Ordre sélectionné par ar() sur toute la série (pour commenter)
+ar(X_cac, method = "yule-walker")$order
+ar(X_sp,  method = "yule-walker")$order
+```
