@@ -1,0 +1,59 @@
+---
+title: "TP3"
+format: html
+editor: visual
+---
+
+# Objectifs et organisation 
+
+Ce TP propose de comparer trois méthodes de prévision d’une série temporelle :
+
+• un modèle autorégressif linéaire AR(p) ;
+
+• un arbre de régression CART ;
+
+• une méthode de gradient boosting d’arbres, implémentée avec XGBoost.
+
+L’étude est menée successivement sur deux séries réelles. Pour garantir une comparaison pertinente, les trois méthodes utiliseront exactement les mêmes variables explicatives : les p dernières observations de la série.
+
+### Remarque sur la stationnarité. 
+
+Dans cet exercice, on ne cherchera pas à stationnariser les séries étudiées. On travaillera directement sur le nombre mensuel de taches solaires pour la première application et sur les valeurs absolues des rendements journaliers du S&P 500 pour la seconde. L’objectif est de comparer les capacités prédictives des modèles AR, CART et XGBoost dans un cadre commun, sans effectuer de transformation supplémentaire visant à rendre les séries stationnaires. L’absence de stationnarisation ne signifie pas que l’on suppose les séries stationnaires. En particulier, les modèles autorégressifs peuvent être estimés par régression linéaire sans imposer explicitement la stationnarité, mais les propriétés théoriques habituelles de ces modèles reposent souvent sur des hypothèses supplémentaires.
+
+## Données
+
+Le jeu de données sunspots, disponible directement dans R, contient le nombre mensuel de taches solaires observées de 1749 à 1983 (2 820 observations). Cette série présente des fluctuations cycliques marquées, notamment autour d’un cycle d’environ onze ans. Toutefois, ce n’est pas le contexte classique des séries saisonnières.
+
+```{r}
+y_solaire <- as.numeric(sunspots)
+plot(sunspots,
+     main = "Nombre mensuel de taches solaires",
+     ylab = "Nombre de taches", xlab = "Année")
+```
+
+Dans la suite, on note Yt le nombre mensuel de taches solaires
+
+Le jeu de données sp500dge du package fGarch contient des rendements journaliers du S&P 500 sur une période historique. Pour cette étude, nous n’essayons pas de prévoir directement le rendement signé $r_t$, mais son amplitude absolue : $Y_t$ = $|r_t|$.
+
+Cette transformation donne une mesure simple de l’intensité des fluctuations financières (un indicateur de volatilité, et non une volatilité conditionnelle estimée). On peut notamment chercher à prévoir si une journée sera caractérisée par une variation importante du marché.
+
+```{r}
+library(fGarch)
+data("sp500dge", package = "fGarch")
+```
+
+```{r}
+# sp500dge est un data.frame : extraire sa colonne numérique
+r <- sp500dge$SP500
+y_finance <- abs(r)
+y_finance <- y_finance[is.finite(y_finance)]
+```
+
+```{r}
+plot(y_finance, type = "l",
+     main = "Amplitude absolue des rendements du S&P 500",
+     xlab = "Indice temporel", ylab = "|rendement|")
+length(y_finance)
+```
+
+Remarque : la série des rendements absolus peut présenter une dépendance temporelle, notamment des épisodes de forte et de faible volatilité. Les deux jeux de données ont des comportements différents ; il n’est pas attendu qu’une même méthode soit systématiquement la meilleure.
